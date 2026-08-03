@@ -1,0 +1,71 @@
+databases:
+  - name: project-forge-postgres
+    plan: basic-256mb
+    region: oregon
+    databaseName: project_forge
+    user: project_forge
+
+services:
+  - type: web
+    name: project-forge-api
+    runtime: docker
+    plan: starter
+    region: oregon
+    numInstances: 1
+    healthCheckPath: /ready
+    maxShutdownDelaySeconds: 30
+    preDeployCommand: alembic upgrade head
+    dockerCommand: sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"
+    disk:
+      name: forge-artifacts
+      mountPath: /app/storage
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_VERSION
+        value: 0.7.0
+      - key: DATABASE_URL
+        fromDatabase:
+          name: project-forge-postgres
+          property: connectionString
+      - key: ARTIFACTS_DIR
+        value: /app/storage/artifacts
+      - key: WORKER_ENABLED
+        value: true
+      - key: WORKER_BATCH_SIZE
+        value: 1
+      - key: MAX_ACTIVE_WORKFLOWS
+        value: 3
+      - key: MAX_DAILY_ESTIMATED_COST
+        value: 25.00
+      - key: MAX_TOKENS_PER_WORKFLOW
+        value: 250000
+      - key: MAX_ARTIFACT_STORAGE_BYTES_PER_WORKFLOW
+        value: 104857600
+      - key: FORGE_API_KEY
+        generateValue: true
+      - key: OPENAI_API_KEY
+        sync: false
+
+  - type: web
+    name: project-forge-ui
+    runtime: docker
+    plan: starter
+    region: oregon
+    numInstances: 1
+    healthCheckPath: /_stcore/health
+    dockerCommand: sh -c "streamlit run streamlit_app.py --server.address=0.0.0.0 --server.port ${PORT:-10000} --server.headless=true"
+    envVars:
+      - key: FORGE_API_URL
+        fromService:
+          type: web
+          name: project-forge-api
+          property: hostport
+      - key: FORGE_API_KEY
+        fromService:
+          type: web
+          name: project-forge-api
+          envVarKey: FORGE_API_KEY
+      - key: FORGE_UI_PASSWORD
+        sync: false

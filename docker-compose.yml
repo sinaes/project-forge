@@ -1,0 +1,63 @@
+services:
+  api:
+    build: .
+    environment:
+      APP_NAME: ${APP_NAME:-Project Forge}
+      APP_ENV: ${APP_ENV:-development}
+      APP_VERSION: ${APP_VERSION:-0.7.0}
+      FORGE_API_KEY: ${FORGE_API_KEY:-}
+      DATABASE_URL: sqlite:///./data/project_forge.db
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ARTIFACTS_DIR: ./artifacts
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MAX_TASKS_PER_WORKFLOW: ${MAX_TASKS_PER_WORKFLOW:-25}
+      MAX_AGENT_ATTEMPTS: ${MAX_AGENT_ATTEMPTS:-3}
+      MAX_WORKFLOW_RUNTIME_MINUTES: ${MAX_WORKFLOW_RUNTIME_MINUTES:-30}
+      MAX_ESTIMATED_COST_PER_WORKFLOW: ${MAX_ESTIMATED_COST_PER_WORKFLOW:-5.00}
+      MAX_DAILY_ESTIMATED_COST: ${MAX_DAILY_ESTIMATED_COST:-25.00}
+      MAX_TOKENS_PER_WORKFLOW: ${MAX_TOKENS_PER_WORKFLOW:-250000}
+      MAX_ACTIVE_WORKFLOWS: ${MAX_ACTIVE_WORKFLOWS:-3}
+      MAX_ARTIFACT_STORAGE_BYTES_PER_WORKFLOW: ${MAX_ARTIFACT_STORAGE_BYTES_PER_WORKFLOW:-104857600}
+      MAX_OPPORTUNITY_REVISIONS: ${MAX_OPPORTUNITY_REVISIONS:-2}
+      MAX_PRODUCT_REVISIONS: ${MAX_PRODUCT_REVISIONS:-2}
+      MINIMUM_PRODUCT_QUALITY_SCORE: ${MINIMUM_PRODUCT_QUALITY_SCORE:-85}
+      MAX_PRODUCT_FILE_SIZE_BYTES: ${MAX_PRODUCT_FILE_SIZE_BYTES:-26214400}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.6-sol}
+      OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT:-medium}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+  ui:
+    build: .
+    command:
+      [
+        "streamlit",
+        "run",
+        "streamlit_app.py",
+        "--server.address=0.0.0.0",
+        "--server.port=8501",
+        "--server.headless=true",
+      ]
+    environment:
+      FORGE_API_URL: http://api:8000
+      FORGE_API_KEY: ${FORGE_API_KEY:-}
+      FORGE_UI_PASSWORD: ${FORGE_UI_PASSWORD:-}
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy

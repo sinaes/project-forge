@@ -1,0 +1,75 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: project_forge
+      POSTGRES_USER: project_forge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - forge-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U project_forge -d project_forge"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  api:
+    build: .
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      APP_ENV: production
+      APP_VERSION: 0.7.0
+      DATABASE_URL: postgresql+psycopg://project_forge:${POSTGRES_PASSWORD}@postgres:5432/project_forge
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      FORGE_API_KEY: ${FORGE_API_KEY:?Set FORGE_API_KEY}
+      ARTIFACTS_DIR: /app/storage/artifacts
+      WORKER_ENABLED: "true"
+      MAX_ACTIVE_WORKFLOWS: ${MAX_ACTIVE_WORKFLOWS:-3}
+      MAX_DAILY_ESTIMATED_COST: ${MAX_DAILY_ESTIMATED_COST:-25.00}
+      MAX_TOKENS_PER_WORKFLOW: ${MAX_TOKENS_PER_WORKFLOW:-250000}
+      MAX_ARTIFACT_STORAGE_BYTES_PER_WORKFLOW: ${MAX_ARTIFACT_STORAGE_BYTES_PER_WORKFLOW:-104857600}
+    ports:
+      - "8000:8000"
+    volumes:
+      - forge-artifacts:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  ui:
+    build: .
+    command: streamlit run streamlit_app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+    environment:
+      FORGE_API_URL: http://api:8000
+      FORGE_API_KEY: ${FORGE_API_KEY:?Set FORGE_API_KEY}
+      FORGE_UI_PASSWORD: ${FORGE_UI_PASSWORD:?Set FORGE_UI_PASSWORD}
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  forge-postgres:
+  forge-artifacts:
